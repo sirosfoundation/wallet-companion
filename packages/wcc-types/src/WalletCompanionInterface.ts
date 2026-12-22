@@ -26,6 +26,9 @@ export interface WalletCompanionInterface {
      */
     readonly isInstalled: boolean;
 
+    /** Wait for the wallet chooser messages and return their language, e.g. "pt". */
+    getUILanguage?(): Promise<string | undefined>;
+
     /**
      * Protocol identifiers supported by at least one registered wallet.
      *

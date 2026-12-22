@@ -47,6 +47,7 @@ describe('initI18n', () => {
 
 	it('fetches messages via getAllMessages when browserApi is available', async () => {
 		const mockFetch = vi.fn().mockResolvedValue({
+			ok: true,
 			json: () => Promise.resolve({ extName: { message: 'Fetched' } }),
 		});
 		vi.stubGlobal('fetch', mockFetch);
@@ -54,8 +55,7 @@ describe('initI18n', () => {
 		vi.doMock('@shared/browser-api', () => ({
 			browserApi: {
 				i18n: {
-					getMessage: vi.fn(),
-					getUILanguage: () => 'en-US',
+					getMessage: () => 'en',
 				},
 				runtime: {
 					getURL: (path: string) => `chrome-extension://test/${path}`,
@@ -183,15 +183,16 @@ describe('getAllMessages', () => {
 		vi.resetModules();
 	});
 
-	it('fetches messages for current UI language', async () => {
+	it.each(['sv', 'pt_PT'])('loads the browser-selected locale directory %s', async (locale) => {
 		const mockFetch = vi.fn().mockResolvedValue({
-			json: () => Promise.resolve({ extName: { message: 'Swedish' } }),
+			ok: true,
+			json: () => Promise.resolve({ locale_directory: { message: locale } }),
 		});
 		vi.stubGlobal('fetch', mockFetch);
 
 		vi.doMock('@shared/browser-api', () => ({
 			browserApi: {
-				i18n: { getUILanguage: () => 'sv-SE' },
+				i18n: { getMessage: (key: string) => key === 'locale_directory' ? locale : '' },
 				runtime: { getURL: (path: string) => `moz-extension://test/${path}` },
 			},
 		}));
@@ -199,34 +200,35 @@ describe('getAllMessages', () => {
 		const { getAllMessages } = await import('@shared/i18n');
 		const messages = await getAllMessages();
 
-		expect(mockFetch).toHaveBeenCalledWith('moz-extension://test/_locales/sv/messages.json');
-		expect(messages).toEqual({ extName: { message: 'Swedish' } });
+		expect(mockFetch).toHaveBeenCalledWith(`moz-extension://test/_locales/${locale}/messages.json`);
+		expect(messages).toEqual({ locale_directory: { message: locale } });
 
 		vi.unstubAllGlobals();
 	});
 
 	it('falls back to English when locale fetch fails', async () => {
 		const mockFetch = vi.fn()
-			.mockRejectedValueOnce(new Error('Not found'))
+			.mockResolvedValueOnce({ ok: false, status: 404 })
 			.mockResolvedValueOnce({
-				json: () => Promise.resolve({ extName: { message: 'English fallback' } }),
+				ok: true,
+				json: () => Promise.resolve({ locale_directory: { message: 'en' } }),
 			});
 		vi.stubGlobal('fetch', mockFetch);
 
 		vi.doMock('@shared/browser-api', () => ({
 			browserApi: {
-				i18n: { getUILanguage: () => 'de-DE' },
+				i18n: { getMessage: () => 'sv' },
 				runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
 			},
 		}));
 
-		const { getAllMessages } = await import('@shared/i18n');
-		const messages = await getAllMessages();
+		const { initI18n, getDialogLanguage } = await import('@shared/i18n');
+		await initI18n(vi.fn());
 
 		expect(mockFetch).toHaveBeenCalledTimes(2);
-		expect(mockFetch).toHaveBeenNthCalledWith(1, 'chrome-extension://test/_locales/de/messages.json');
+		expect(mockFetch).toHaveBeenNthCalledWith(1, 'chrome-extension://test/_locales/sv/messages.json');
 		expect(mockFetch).toHaveBeenNthCalledWith(2, 'chrome-extension://test/_locales/en/messages.json');
-		expect(messages).toEqual({ extName: { message: 'English fallback' } });
+		await expect(getDialogLanguage()).resolves.toBe('en');
 
 		vi.unstubAllGlobals();
 	});

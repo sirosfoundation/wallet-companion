@@ -1,4 +1,8 @@
 {
+  "locale_directory": {
+    "message": "sv",
+    "description": "Exact name of this translation directory under _locales"
+  },
   "name": {
     "message": "Wallet Companion",
     "description": "Extension name"
