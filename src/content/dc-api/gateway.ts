@@ -19,7 +19,7 @@ const DCResponseSchema = object({
 });
 
 type Pending = {
-	timer: number;
+	cleanup: () => void;
 	origin: string;
 	source: Window;
 	resolve: Function;
@@ -73,7 +73,7 @@ export class DCGateway {
 
 	/**
 	 * Opens wallet in popup and waits for postMessage response.
-	 * Rejects on timeout (5min) or popup blocked.
+	 * Rejects if the popup is blocked, closes without replying, or times out (5min).
 	 */
 	public async invoke(
 		wallet: WalletOption,
@@ -84,25 +84,37 @@ export class DCGateway {
 	): Promise<unknown> {
 		return new Promise((resolve, reject) => {
 			const url = this.#buildWalletUrl(wallet, protocol, request, requestId);
-
-			const timer = setTimeout(() => {
-				this.#pending.delete(requestId);
-				popup?.close();
-				reject(new DOMException('Wallet timeout', 'AbortError'));
-			}, 300000);
-
 			const win = popup ?? window.open(url, '_blank');
-			if (!win) {
-				clearTimeout(timer);
-				return reject(new Error('Popup blocked'));
-			}
+			if (!win) return reject(new Error('Popup blocked'));
 
-			if (popup) {
+			if (popup && !win.closed) {
 				popup.location.href = url;
 			}
 
+			const cleanup = () => {
+				clearTimeout(timer);
+				clearInterval(poll);
+				this.#pending.delete(requestId);
+			};
+			const timer = setTimeout(() => {
+				cleanup();
+				reject(new DOMException('Wallet timeout', 'AbortError'));
+				win.close?.();
+			}, 300000);
+
+			// Give a postMessage queued just before close one more tick to arrive.
+			let wasClosed = false;
+			const poll = setInterval(() => {
+				if (!wasClosed) {
+					wasClosed = win.closed;
+					return;
+				}
+				cleanup();
+				reject(new DOMException('Wallet closed', 'AbortError'));
+			}, 250);
+
 			this.#pending.set(requestId, {
-				timer,
+				cleanup,
 				origin: new URL(url).origin,
 				source: win,
 				resolve,
@@ -140,8 +152,7 @@ export class DCGateway {
 			return;
 		}
 
-		this.#pending.delete(data.requestId);
-		clearTimeout(pending.timer);
+		pending.cleanup();
 
 		if (data.error) {
 			pending.reject(new DOMException(data.error, 'AbortError'));
