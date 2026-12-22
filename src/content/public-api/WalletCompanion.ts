@@ -20,7 +20,7 @@ export class WalletCompanion implements WalletCompanionInterface {
 	constructor(rpc: RPC) {
 		this.#rpc = rpc;
 
-		this.#updateSupportedProtocols();
+		void this.#updateSupportedProtocols();
 	}
 
 	get version(): string {
