@@ -5,6 +5,8 @@
  */
 
 import { WalletCompanion } from '../../../../src/content/public-api/WalletCompanion';
+import { initI18n } from '@shared/i18n';
+import messages from '../../../../_locales/pt_PT/messages.json';
 import type { RPC } from '../../../../src/content/rpc';
 
 // Mock consent modal (returns approved by default)
@@ -52,6 +54,13 @@ describe('WalletCompanion Class', () => {
 			const wc = new WalletCompanion(mockRPC);
 			expect(wc.isInstalled).toBe(true);
 		});
+	});
+
+	it('reports the chooser language once its messages have loaded', async () => {
+		const wc = new WalletCompanion(mockRPC);
+		const loading = initI18n(async () => messages);
+		await expect(wc.getUILanguage()).resolves.toBe('pt');
+		await loading;
 	});
 
 	describe('version property', () => {

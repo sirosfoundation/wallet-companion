@@ -1,5 +1,6 @@
 import { registerWalletConsentModal } from '@content/modals/register-wallet-consent';
 import type { RPC } from '@content/rpc';
+import { getDialogLanguage } from '@shared/i18n';
 import { WalletRegistrationInputSchema } from '@shared/schemas/resources';
 import type {
 	WalletCompanionInterface,
@@ -19,7 +20,7 @@ export class WalletCompanion implements WalletCompanionInterface {
 	constructor(rpc: RPC) {
 		this.#rpc = rpc;
 
-		this.#updateSupportedProtocols();
+		void this.#updateSupportedProtocols();
 	}
 
 	get version(): string {
@@ -28,6 +29,10 @@ export class WalletCompanion implements WalletCompanionInterface {
 
 	get isInstalled(): boolean {
 		return true;
+	}
+
+	getUILanguage(): Promise<string | undefined> {
+		return getDialogLanguage();
 	}
 
 	get supportedProtocols(): readonly string[] {

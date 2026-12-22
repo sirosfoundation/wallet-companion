@@ -31,6 +31,12 @@ export type Locales = Record<string, Locale>;
 let storedMessages: Messages | null = null;
 let initPromise: Promise<void> | null = null;
 
+/** Language of the messages actually loaded for the page's dialogs. */
+export async function getDialogLanguage(): Promise<string | undefined> {
+	await waitForI18n();
+	return storedMessages?.locale_directory?.message.split('_')[0];
+}
+
 /**
  * Initialize i18n by storing messages locally.
  * Primarily intended for page contexts where {@link browserApi} is not available.
@@ -117,21 +123,18 @@ export function getMessageGroup<P extends string>(prefix: P) {
  * Get all messages for the current locale (set by the browser).
  * Intended for content script contexts where {@link browserApi} is available.
  */
-export async function getAllMessages(): Promise<Messages | null> {
+export async function getAllMessages(): Promise<Messages> {
 	if (!browserApi?.i18n) throw new Error('No browserApi.i18n available');
 
-	const lang = browserApi.i18n.getUILanguage()?.split('-')[0] ?? 'en';
-	const url = browserApi.runtime.getURL(`_locales/${lang}/messages.json`);
-
-	try {
-		const res = await fetch(url);
-		return res.json();
-	} catch {
+	// Let the browser resolve regional directories (e.g. pt_PT) and its fallback locale.
+	const locale = browserApi.i18n.getMessage('locale_directory') || 'en';
+	for (const directory of new Set([locale, 'en'])) {
 		try {
-			const fallback = browserApi.runtime.getURL('_locales/en/messages.json');
-			return (await fetch(fallback)).json();
+			const res = await fetch(browserApi.runtime.getURL(`_locales/${directory}/messages.json`));
+			if (res.ok) return await res.json();
 		} catch {
-			throw new Error(`Failed to load locale files for ${lang} and fallback en`);
+			// A missing or unreadable translation should still allow the English dialogs.
 		}
 	}
+	throw new Error(`Failed to load locale files for ${locale} and fallback en`);
 }

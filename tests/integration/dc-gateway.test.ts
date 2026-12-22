@@ -108,13 +108,17 @@ describe('DCGateway', () => {
 			).rejects.toThrow('Popup blocked');
 		});
 
-		it('should navigate a pre-opened popup instead of calling window.open', async () => {
-			const popup = { closed: false, location: { href: '' }, close: vi.fn() } as unknown as Window;
-
-			gateway.invoke(wallet, OpenID4VPProtocols.LEGACY, request, 'req-123', popup);
+		it('navigates a supplied popup and cancels promptly when it closes silently', async () => {
+			vi.useFakeTimers();
+			const popup = { closed: false, location: { href: '' } };
+			const result = gateway.invoke(wallet, OpenID4VPProtocols.LEGACY, request, 'req-123', popup as Window);
 
 			expect(window.open).not.toHaveBeenCalled();
 			expect(popup.location.href).toContain('wallet.example.com');
+			popup.closed = true;
+			vi.advanceTimersByTime(1000);
+			expect(vi.getTimerCount()).toBe(0);
+			await expect(result).rejects.toMatchObject({ name: 'AbortError' });
 		});
 
 		it('should reject on timeout', async () => {
@@ -129,13 +133,14 @@ describe('DCGateway', () => {
 			await expect(promise).rejects.toThrow('Wallet timeout');
 		});
 
-		it('should resolve when valid response received', async () => {
-			const mockWindow = { closed: false } as Window;
-			vi.mocked(window.open).mockReturnValue(mockWindow);
+		it('accepts a valid response queued immediately before the popup closed', async () => {
+			vi.useFakeTimers();
+			const mockWindow = { closed: false };
+			vi.mocked(window.open).mockReturnValue(mockWindow as Window);
 
 			const promise = gateway.invoke(wallet, OpenID4VPProtocols.LEGACY, request, 'req-123');
-
-			// Simulate wallet response
+			mockWindow.closed = true;
+			vi.advanceTimersToNextTimer();
 			messageHandler({
 				origin: 'https://wallet.example.com',
 				source: mockWindow,
